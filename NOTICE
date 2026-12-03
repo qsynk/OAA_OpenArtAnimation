@@ -1,0 +1,45 @@
+OAA (Open Art Animation)
+========================
+
+OAA is a combined work released under the GNU General Public License,
+version 3 or (at your option) any later version. See LICENSE.
+
+OAA embeds Blender (as the `bpy` Python module), which is licensed under
+the GNU GPL. Distributing OAA together with Blender therefore requires
+that the whole program be distributed under the GPL.
+
+Components and their original licenses
+--------------------------------------
+
+* OpenToonz (the base of OAA; all of toonz/, stuff/, plugins/, doc/ and
+  ci-scripts/ unless a file says otherwise)
+  Copyright (c) 2016 - 2026, DWANGO Co., Ltd.
+  Copyright (c) 2016 - 2026, the respective contributors.
+  Licensed under the BSD 3-Clause License; the full text is kept in
+  licenses/OpenToonz-BSD-3-Clause.txt. The BSD notices must be retained in
+  all redistributions of those files.
+  Upstream: https://github.com/opentoonz/opentoonz (see UPSTREAM.md).
+
+* Portions adapted from Tahoma2D: see stuff/doc/Tahoma2D-LICENSE.txt.
+
+* Third-party libraries under thirdparty/: see the license files and
+  READMEs inside each library directory.
+
+* MyPaint brushes under stuff/library/mypaint brushes/: see
+  stuff/library/mypaint brushes/Licenses.txt.
+
+* Blender / bpy (embedded at runtime, not vendored in this repository):
+  GNU GPL. https://www.blender.org/about/license/
+
+* New OAA code (toonz/sources/oaa*, toonz/sources/include/oaa, oaa/,
+  tests/, packaging/, tools/ and OAA-specific changes elsewhere):
+  Copyright (c) 2026, the OAA contributors.
+  Licensed under GPL-3.0-or-later.
+
+Third-party license audit (to be completed before any binary release)
+--------------------------------------------------------------------
+
+The following components need their license terms confirmed for the
+shipped Windows package: LZO (GPL), libusb (LGPL), Qt 5 (LGPL), Blender
+bpy (GPL), FluidSynth (LGPL), bundled soundfonts, Rhubarb Lip Sync,
+FFmpeg (depends on build configuration), and any optional TTS engine.

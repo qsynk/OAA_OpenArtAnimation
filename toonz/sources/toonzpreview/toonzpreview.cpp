@@ -187,7 +187,7 @@ void EnsureQtApplication() {
           static QCoreApplication app(argc, argv);
 
           QCoreApplication::setApplicationName("ToonzPreview");
-          QCoreApplication::setOrganizationName("OpenToonz");
+          QCoreApplication::setOrganizationName("OAA");  // OAA: was "OpenToonz"
 
           DebugLog("QCoreApplication created successfully");
 

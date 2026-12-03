@@ -56,15 +56,15 @@ TFilePathSet ToonzFolder::getProjectsFolders() {
                     TEnv::getSystemPathMap().at("PROJECTS"));
   }
   if (documents) {
-    fps.push_back(getMyDocumentsPath() + "OpenToonz");
-    if (!TSystem::doesExistFileOrLevel(getMyDocumentsPath() + "OpenToonz")) {
-      TSystem::mkDir(getMyDocumentsPath() + "OpenToonz");
+    fps.push_back(getMyDocumentsPath() + "OAA" /* OAA */);
+    if (!TSystem::doesExistFileOrLevel(getMyDocumentsPath() + "OAA" /* OAA */)) {
+      TSystem::mkDir(getMyDocumentsPath() + "OAA" /* OAA */);
     }
   }
   if (desktop) {
-    fps.push_back(getDesktopPath() + "OpenToonz");
-    if (!TSystem::doesExistFileOrLevel(getDesktopPath() + "OpenToonz")) {
-      TSystem::mkDir(getDesktopPath() + "OpenToonz");
+    fps.push_back(getDesktopPath() + "OAA" /* OAA */);
+    if (!TSystem::doesExistFileOrLevel(getDesktopPath() + "OAA" /* OAA */)) {
+      TSystem::mkDir(getDesktopPath() + "OAA" /* OAA */);
     }
   }
   if (custom) {

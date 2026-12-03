@@ -162,7 +162,7 @@ static void initToonzEnv(QHash<QString, QString> &argPathValues) {
     ++i;
   }
 
-  QCoreApplication::setOrganizationName("OpenToonz");
+  QCoreApplication::setOrganizationName("OAA");  // OAA: was "OpenToonz"
   QCoreApplication::setOrganizationDomain("");
   QGuiApplication::setDesktopFileName("io.github.OpenToonz");
   QGuiApplication::setWindowIcon(QIcon::fromTheme("io.github.OpenToonz"));

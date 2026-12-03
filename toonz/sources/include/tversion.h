@@ -18,8 +18,8 @@ public:
   std::string getAppVersionInfo(std::string msg);
 
 private:
-  const char *applicationName     = "OpenToonz";
-  const float applicationVersion  = 1.8f;
+  const char *applicationName     = "OAA";  // OAA: was "OpenToonz"
+  const float applicationVersion  = 0.1f;  // OAA: OAA version (OpenToonz base 1.8)
   const float applicationRevision = 0;
   const char *applicationNote     = "";
   const char *systemVarPrefix     = "TOONZ";

@@ -698,7 +698,7 @@ int main(int argc, char *argv[]) {
 
   TEnv::initUserStuffDir();
 
-  QCoreApplication::setOrganizationName("OpenToonz");
+  QCoreApplication::setOrganizationName("OAA");  // OAA: was "OpenToonz"
   QCoreApplication::setOrganizationDomain("");
   QCoreApplication::setApplicationName(
       QString::fromStdString(TEnv::getApplicationName()));
