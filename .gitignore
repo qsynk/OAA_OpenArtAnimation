@@ -46,3 +46,8 @@ ipch/
 /stuff/profiles/layouts/personal/
 /stuff/profiles/layouts/settings.*/
 /stuff/sandbox/
+
+# OAA: Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
