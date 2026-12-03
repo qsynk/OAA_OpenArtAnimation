@@ -64,7 +64,7 @@ def plan_frames(timeline: Timeline, only: list[int] | None = None) -> dict[str, 
     frames = only if only is not None else range(timeline.frames)
     for f in frames:
         d = timeline.drawing_frame(f)
-        state = timeline.state(d)
+        state = timeline.frame_state(f)
         key = state_key(state)
         if key not in drawings:
             drawings[key] = Drawing(key, state, boil_seed=d)
@@ -142,7 +142,9 @@ def run(script_path: str | Path, out_dir: str | Path, settings: Settings | None 
 
     settings = settings or Settings()
     out = Path(out_dir)
-    (out / "passes").mkdir(parents=True, exist_ok=True)
+    # passes depend on the render settings as well as the drawing's state
+    passes = out / "passes" / f"{settings.width}x{settings.height}_{settings.samples}spp"
+    passes.mkdir(parents=True, exist_ok=True)
     (out / "frames").mkdir(parents=True, exist_ok=True)
     t_start = time.time()
 
@@ -166,7 +168,7 @@ def run(script_path: str | Path, out_dir: str | Path, settings: Settings | None 
     cached = 0
     try:
         for i, drawing in enumerate(drawings.values()):
-            exr = out / "passes" / f"{drawing.key}.exr"
+            exr = passes / f"{drawing.key}.exr"
             if exr.exists():
                 cached += 1
             else:

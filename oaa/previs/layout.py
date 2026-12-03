@@ -297,6 +297,15 @@ class Timeline:
         shot = self.shot_at(frame)
         return frame - (frame - shot.start) % 2
 
+    def frame_state(self, frame: int) -> dict:
+        """What an output frame shows: characters on twos, a moving camera on ones (as in anime,
+        where the background slides every frame under drawings held for two)."""
+        state = self.state(self.drawing_frame(frame))
+        shot = self.shot_at(frame)
+        if shot.cam_from != shot.cam_to:
+            state["camera"] = _camera_at(shot, (frame - shot.start) / max(shot.frames - 1, 1))
+        return state
+
     def state(self, frame: int) -> dict:
         """Everything needed to render one drawing (JSON-able; hashed for caching)."""
         shot = self.shot_at(frame)

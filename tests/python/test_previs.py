@@ -42,7 +42,13 @@ def test_animation_on_twos_and_render_cache_keys(timeline):
     assert state_key(timeline.state(10)) == state_key(timeline.state(10))
     drawings = plan_frames(timeline)
     assert sum(len(d.frames) for d in drawings.values()) == timeline.frames
-    assert len(drawings) <= timeline.frames // 2 + len(timeline.shots)
+    moving = sum(s.frames for s in timeline.shots if s.cam_from != s.cam_to)
+    assert len(drawings) <= (timeline.frames - moving) // 2 + moving + len(timeline.shots)
+    # a moving camera is on ones, the characters stay on twos
+    s1 = timeline.shots[0]
+    a, b = timeline.frame_state(s1.start + 1), timeline.frame_state(s1.start)
+    assert a["camera"] != b["camera"] and a["chars"] == b["chars"]
+    assert timeline.frame_state(s1.start + 2) == timeline.state(s1.start + 2)
 
 
 def test_cameras_stay_on_the_roof_and_clear_of_people(timeline):
