@@ -1,0 +1,6 @@
+# Python packages for the OAA runtime (embedded in the app).
+# bpy must match the embedded interpreter: bpy 5.3 requires Python 3.13.
+bpy==5.3.0
+mcp>=2.3,<3
+numpy>=2.1
+uvicorn>=0.30

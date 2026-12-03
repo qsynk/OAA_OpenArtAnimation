@@ -1,0 +1,5 @@
+# Building and testing OAA (in addition to requirements-oaa.txt).
+-r requirements-oaa.txt
+pybind11>=3.0
+pytest>=8
+httpx>=0.27
