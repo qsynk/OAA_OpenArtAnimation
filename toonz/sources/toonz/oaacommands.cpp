@@ -4,6 +4,10 @@
 // process: embedded Python, engine bindings called through the GUI thread,
 // Blender (bpy) rendering and Line Art, and the MCP server. Python runs on a
 // worker thread so the GUI stays responsive and can serve main-thread calls.
+//
+// Automation: with OAA_GUI_SELFTEST=<dir> set, main.cpp runs this command at
+// startup; the report goes to <dir> and the GUI quits with the test's exit
+// code instead of showing a dialog. CI uses this to test the full GUI process.
 
 #include "toonzqt/dvdialog.h"
 #include "toonzqt/menubarcommand.h"
@@ -20,6 +24,8 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QThread>
+
+#include <cstdio>
 
 #include <memory>
 
@@ -63,27 +69,40 @@ public:
       return;
     }
 
+    const QString autoDir = qEnvironmentVariable("OAA_GUI_SELFTEST");
+    const bool automated  = !autoDir.isEmpty();
+
     QString error;
     if (!oaa::python::initialize(&error)) {
-      DVGui::warning(error);
+      if (automated) {
+        std::fprintf(stderr, "OAA self-test: %s\n", error.toLocal8Bit().constData());
+        QCoreApplication::exit(4);
+      } else
+        DVGui::warning(error);
       return;
     }
 
-    running              = true;
-    const QString outDir = QDir::temp().filePath("oaa-selftest-gui");
-    auto exitCode        = std::make_shared<int>(1);
+    const QString outDir =
+        automated ? autoDir : QDir::temp().filePath("oaa-selftest-gui");
+    running       = true;
+    auto exitCode = std::make_shared<int>(1);
 
     QThread *worker = QThread::create([outDir, exitCode]() {
       *exitCode = oaa::python::runModule(
           "oaa.selftest", {"--require-embedded", "--output-dir", outDir});
     });
     // qApp as context: the slot runs on the GUI thread, not the worker.
-    QObject::connect(worker, &QThread::finished, qApp, [worker, outDir, exitCode]() {
+    QObject::connect(worker, &QThread::finished, qApp,
+                     [worker, outDir, exitCode, automated]() {
       running = false;
       worker->deleteLater();
       const QString text =
           formatReport(QDir(outDir).filePath("selftest_report.json"), *exitCode);
-      if (*exitCode == 0)
+      if (automated) {
+        std::fprintf(stderr, "%s\n", text.toLocal8Bit().constData());
+        std::fflush(stderr);
+        QCoreApplication::exit(*exitCode);
+      } else if (*exitCode == 0)
         DVGui::info(text);
       else
         DVGui::warning(text);

@@ -12,6 +12,11 @@
 #include "expressionreferencemanager.h"
 #include "thirdparty.h"
 
+#ifdef OAA_WITH_PYTHON
+#include "oaa/blenderlibs.h"  // OAA
+#include <QTimer>
+#endif
+
 // TnzTools includes
 #include "tools/tool.h"
 #include "tools/toolcommandids.h"
@@ -255,6 +260,11 @@ static void script_output(int type, const QString &value) {
 //-----------------------------------------------------------------------------
 
 int main(int argc, char *argv[]) {
+#ifdef OAA_WITH_PYTHON
+  // OAA: on Linux, restart once so Blender's TBB wins over the system copy.
+  oaa::ensureBlenderSharedLibraries(argc, argv);
+#endif
+
 #ifdef Q_OS_WIN
   // Enable standard input/output on Windows Platform for debug
   if (::AttachConsole(ATTACH_PARENT_PROCESS)) {
@@ -889,6 +899,15 @@ int main(int argc, char *argv[]) {
 #endif
 
   a.installEventFilter(TApp::instance());
+
+#ifdef OAA_WITH_PYTHON
+  // OAA: automation hook. With OAA_GUI_SELFTEST=<dir>, run the OAA self-test
+  // from the GUI once the event loop starts, then quit (see oaacommands.cpp).
+  if (!qEnvironmentVariableIsEmpty("OAA_GUI_SELFTEST"))
+    QTimer::singleShot(0, [] {
+      CommandManager::instance()->execute("MI_OAASelfTest");
+    });
+#endif
 
   int ret = a.exec();
 

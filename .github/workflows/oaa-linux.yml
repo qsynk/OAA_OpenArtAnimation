@@ -35,7 +35,7 @@ jobs:
             libqt5serialport5-dev libsuperlu-dev liblz4-dev libusb-1.0-0-dev liblzo2-dev \
             libpng-dev libjpeg-dev libglew-dev freeglut3-dev libfreetype6-dev libjson-c-dev \
             libmypaint-dev libopencv-dev libturbojpeg-dev libomp-dev \
-            libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libegl1
+            libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libegl1 xvfb
 
       - name: Install Python packages
         run: |
@@ -79,6 +79,13 @@ jobs:
         run: |
           export OAA_PYTHONPATH="$(python -c 'import site; print(site.getsitepackages()[0])')"
           toonz/build/bin/oaa-headless --stuff-dir stuff --selftest --output-dir selftest-out
+
+      - name: GUI self-test (the same checks inside the full GUI process)
+        timeout-minutes: 15
+        run: |
+          export OAA_PYTHONPATH="$(python -c 'import site; print(site.getsitepackages()[0])')"
+          export OAA_GUI_SELFTEST="$PWD/selftest-out/gui"
+          xvfb-run -a -s "-screen 0 1600x900x24" toonz/build/bin/OpenToonz -TOONZROOT "$PWD/stuff"
 
       - name: Upload self-test report
         if: always()

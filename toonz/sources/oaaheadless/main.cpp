@@ -12,6 +12,7 @@
 // loop, the same threading model as the GUI: engine calls from Python are
 // marshalled to the main thread (oaa/mainthread.h).
 
+#include "oaa/blenderlibs.h"
 #include "oaa/engine.h"
 #include "oaa/pythonhost.h"
 
@@ -43,6 +44,8 @@ enum class Mode { None, Module, Code, File };
 }  // namespace
 
 int main(int argc, char *argv[]) {
+  oaa::ensureBlenderSharedLibraries(argc, argv);
+
 #ifndef _WIN32
   if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") &&
       qEnvironmentVariableIsEmpty("DISPLAY") &&

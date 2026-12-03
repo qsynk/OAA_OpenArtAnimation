@@ -144,6 +144,18 @@ jobs:
         run: |
           toonz\build\OAA\oaa-headless.exe --selftest --output-dir selftest-out
 
+      # Same checks inside the GUI process. Allowed to fail while first-run
+      # dialogs on hosted runners are untested; the headless test is the gate.
+      - name: GUI self-test from the package
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: cmd
+        run: |
+          set OAA_GUI_SELFTEST=%CD%\selftest-out\gui
+          start /wait "" toonz\build\OAA\OpenToonz.exe
+          echo exit code %ERRORLEVEL%
+          exit /b %ERRORLEVEL%
+
       - name: Upload self-test report
         if: always()
         uses: actions/upload-artifact@v6

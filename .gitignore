@@ -41,3 +41,8 @@ ipch/
 
 # generated qm files
 /stuff/config/loc
+# OAA: per-user state written when OAA runs from the source tree
+/stuff/profiles/env/
+/stuff/profiles/layouts/personal/
+/stuff/profiles/layouts/settings.*/
+/stuff/sandbox/

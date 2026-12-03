@@ -54,12 +54,33 @@ cd <repo root>
 toonz/build/bin/oaa-headless --stuff-dir stuff --selftest
 
 # GUI: the OAA menu has "OAA Self-Test"
-toonz/build/bin/OpenToonz
+toonz/build/bin/OpenToonz -TOONZROOT "$PWD/stuff"
 ```
 
 `oaa-headless` finds the source tree's `stuff/` folder on its own, so
 `--stuff-dir` is optional there. It also accepts `-m MODULE`, `-c CODE` or a
-script path, like `python`.
+script path, like `python`. The GUI needs `-TOONZROOT` when run from the build
+tree; an installed build finds its stuff folder by itself.
+
+### Environment variables
+
+| Variable | Purpose |
+|---|---|
+| `OAA_PYTHONPATH` | Extra Python search paths (`:`-separated; `;` on Windows), e.g. a venv's site-packages |
+| `OAA_PYTHONHOME` | Python home for the embedded interpreter (default: `<exe dir>/python` when present) |
+| `OAA_STUFF_DIR` | Stuff folder for `oaa-headless` (same as `--stuff-dir`) |
+| `OAA_BPY_LIB_DIR` | Blender's bundled libraries (`.../bpy/lib`), if not found automatically |
+| `OAA_MCP_TOKEN` | Bearer token for the MCP server (random if unset) |
+| `OAA_GUI_SELFTEST` | Run the self-test inside the GUI at startup, write the report to this folder, then quit with its exit code (used by CI) |
+
+### Blender's libraries on Linux
+
+`bpy` bundles a newer oneTBB (`libtbb.so.12`) than the system copy that OpenCV
+loads into OAA. Both share a soname, so Blender would bind to the older copy
+and fail to import. On Linux, `OpenToonz` and `oaa-headless` detect this at
+startup and restart themselves once with Blender's TBB in `LD_PRELOAD`
+(`toonz/sources/oaacore/blenderlibs.cpp`). Windows is not affected: OpenCV is
+built without TBB there.
 
 ## Windows
 
@@ -96,4 +117,7 @@ carry the bearer token.
 
 ```bash
 ~/oaa-venv/bin/python -m pytest tests/python -q
+
+# The self-test inside the GUI process (needs a display; xvfb-run works)
+OAA_GUI_SELFTEST=/tmp/oaa-gui-selftest xvfb-run -a toonz/build/bin/OpenToonz -TOONZROOT "$PWD/stuff"
 ```
