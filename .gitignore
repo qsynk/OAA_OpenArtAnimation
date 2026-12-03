@@ -51,3 +51,6 @@ ipch/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Previs and render outputs
+/out/

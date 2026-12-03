@@ -4,3 +4,6 @@ bpy==5.3.0
 mcp>=2.3,<3
 numpy>=2.1
 uvicorn>=0.30
+# Previs: reading render passes and drawing overlays
+OpenEXR>=3.3
+pillow>=11

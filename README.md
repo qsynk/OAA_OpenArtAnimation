@@ -49,6 +49,31 @@ Phase 0 (foundation) is complete on Linux; Windows is built by CI. See
 | 8 | GUI panels, Windows installer, `film3d` look, ≤30 s demo | planned |
 | 9 | Long-form (30+ min) hardening | planned |
 
+### Early demo: a previs from a shot script
+
+`oaa.previs` already turns the example shot script
+([doc/oaa/examples/rooftop_demo.oas](doc/oaa/examples/rooftop_demo.oas):
+7 shots, 23 seconds, about 220 tokens) into a finished animatic with no
+hand-written timing:
+
+- **Layout and acting**: cameras are placed from shot size and angle (headroom,
+  the 180° line, the fence). Characters act with anticipation, overshoot and
+  settle, a head that leads the turn, moving holds, blinks, a distance-driven
+  walk with footsteps, and lip flaps. Drawings are on twos.
+- **Set**: the rooftop and city are built and rendered as passes in the
+  embedded Blender.
+- **Look**: the passes are painted with cel shading, a dusk sky, haze, ink
+  lines with boil, petals, focus lines and 撮影 finishing.
+- **Sound**: the score, wind, the door, footsteps and a chime are composed by
+  code from the same event timeline as the picture.
+
+Characters are simple 3D stand-ins until the hand-drawn character pipeline
+(phases 3–5) replaces them.
+
+```bash
+python -m oaa.previs doc/oaa/examples/rooftop_demo.oas -o out/previs --width 1280 --height 720
+```
+
 ## Repository layout
 
 | Path | Contents |

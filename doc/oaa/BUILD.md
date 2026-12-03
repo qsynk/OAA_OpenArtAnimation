@@ -113,6 +113,23 @@ claude mcp add --transport http oaa http://127.0.0.1:8765/mcp \
 servers. The server only listens on `127.0.0.1`, and every HTTP request must
 carry the bearer token.
 
+## Previs (animatic) from a shot script
+
+```bash
+~/oaa-venv/bin/python -m oaa.previs doc/oaa/examples/rooftop_demo.oas -o out/previs \
+  --width 1280 --height 720 --samples 16
+```
+
+This writes `frames/`, `audio.wav`, `contact_sheet.png`, `manifest.json` and an
+MP4 (FFmpeg must be on `PATH`).
+
+- **Caching**: render passes are cached by content hash in `passes/`, so a
+  re-run renders only the drawings that changed, and an interrupted run
+  resumes where it stopped.
+- **Quick checks**: `--frames 48,132,264` renders only those frames, with no
+  video.
+- **Speed**: the demo takes about 25–40 minutes on 4 CPU cores at 1280×720.
+
 ## Tests
 
 ```bash
