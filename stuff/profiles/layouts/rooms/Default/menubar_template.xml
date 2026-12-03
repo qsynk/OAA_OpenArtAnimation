@@ -341,6 +341,9 @@
         <command>MI_FullScreenWindow</command>
         <command>MI_SeeThroughWindow</command>
     </menu>
+    <menu title="OAA">
+      <command>MI_OAASelfTest</command>
+    </menu>
     <menu title="Help">
         <command>MI_OpenOnlineManual</command>
         <command>MI_OpenWhatsNew</command>

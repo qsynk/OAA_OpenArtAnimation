@@ -299,6 +299,7 @@ set(SOURCES
     psdsettingspopup.cpp
     renumberpopup.cpp
     runscriptcommand.cpp
+    oaacommands.cpp
     savepresetpopup.cpp
     scanpopup.cpp
     scenebrowser.cpp
@@ -786,4 +787,10 @@ elseif(BUILD_ENV_UNIXLIKE AND NOT BUILD_TARGET_WIN)
         DESTINATION share/opentoonz
     )
 
+endif()
+
+# OAA: embedded Python runtime (agent tools, MCP server, Blender).
+if(WITH_OAA_PYTHON)
+    target_link_libraries(OpenToonz oaapy)
+    target_compile_definitions(OpenToonz PRIVATE OAA_WITH_PYTHON)
 endif()

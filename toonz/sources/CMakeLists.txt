@@ -108,6 +108,9 @@ option(WITH_SYSTEM_SUPERLU "Use the system SuperLU library instead of 'thirdpart
 option(WITH_CANON "Build with Canon DSLR support - Requires Canon SDK" OFF)
 option(WITH_TRANSLATION "Generate translation projects as well" ON)
 option(WITH_WINTAB "(Windows only) Build with customized Qt with WinTab support. https://github.com/shun-iwasawa/qt5/releases/tag/v5.15.2_wintab" OFF)
+# OAA: embedded Python (agent runtime, MCP server, Blender bpy). Needs Python
+# 3.13 development files and pybind11 (pass -Dpybind11_DIR=$(python -m pybind11 --cmakedir)).
+option(WITH_OAA_PYTHON "Build OAA's embedded Python runtime and oaa-headless" OFF)
 
 # avoid using again
 option_defaults_clear()
@@ -749,6 +752,17 @@ add_subdirectory(toonzqt)
 add_subdirectory(tnztools)
 
 add_subdirectory(${SDKROOT}/lzo/driver lzodriver)
+
+# OAA: core engine API (always) and the embedded Python runtime (optional).
+add_subdirectory(oaacore)
+if(WITH_OAA_PYTHON)
+    set(PYBIND11_FINDPYTHON ON)
+    find_package(Python 3.13 REQUIRED COMPONENTS Interpreter Development.Embed)
+    find_package(pybind11 CONFIG REQUIRED)
+    message(STATUS "OAA: embedded Python ${Python_VERSION} (${Python_LIBRARIES}), pybind11 ${pybind11_VERSION}")
+    add_subdirectory(oaapy)
+    add_subdirectory(oaaheadless)
+endif()
 
 add_subdirectory(toonz)
 add_subdirectory(tcleanupper)

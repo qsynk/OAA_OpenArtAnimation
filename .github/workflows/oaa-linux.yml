@@ -1,0 +1,89 @@
+name: OAA Linux
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    paths-ignore:
+      - 'doc/**'
+      - '**/*.md'
+      - 'ci-scripts/upstream-workflows/**'
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: false
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config ninja-build ccache \
+            libboost-all-dev qtbase5-dev qt5-qmake qtscript5-dev qttools5-dev qttools5-dev-tools \
+            qtmultimedia5-dev libqt5svg5-dev libqt5opengl5-dev libqt5multimedia5-plugins \
+            libqt5serialport5-dev libsuperlu-dev liblz4-dev libusb-1.0-0-dev liblzo2-dev \
+            libpng-dev libjpeg-dev libglew-dev freeglut3-dev libfreetype6-dev libjson-c-dev \
+            libmypaint-dev libopencv-dev libturbojpeg-dev libomp-dev \
+            libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libegl1
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Python tests
+        run: python -m pytest tests/python -q
+
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.ccache
+          key: oaa-linux-ccache-${{ github.sha }}
+          restore-keys: oaa-linux-ccache-
+
+      - name: Build libtiff
+        run: |
+          cd thirdparty/tiff-4.0.3
+          CFLAGS='-fPIC' CXXFLAGS='-fPIC' ./configure --disable-jbig
+          make -j "$(nproc)"
+
+      - name: Configure
+        run: |
+          mkdir -p toonz/build
+          cd toonz/build
+          cmake ../sources -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DWITH_TRANSLATION=OFF \
+            -DWITH_OAA_PYTHON=ON \
+            -DPython_EXECUTABLE="$(which python)" \
+            -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+
+      - name: Build
+        run: |
+          export CCACHE_DIR="$HOME/.ccache"
+          cd toonz/build && ninja
+
+      - name: Headless self-test (engine + embedded Python + Blender + MCP)
+        run: |
+          export OAA_PYTHONPATH="$(python -c 'import site; print(site.getsitepackages()[0])')"
+          toonz/build/bin/oaa-headless --stuff-dir stuff --selftest --output-dir selftest-out
+
+      - name: Upload self-test report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: oaa-linux-selftest-${{ github.sha }}
+          path: selftest-out
+          if-no-files-found: ignore

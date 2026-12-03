@@ -1,0 +1,159 @@
+name: OAA Windows
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    paths-ignore:
+      - 'doc/**'
+      - '**/*.md'
+      - 'ci-scripts/upstream-workflows/**'
+  pull_request:
+  workflow_dispatch:
+
+# Based on OpenToonz's Windows workflow (ci-scripts/upstream-workflows/workflow_windows.yml),
+# plus OAA's embedded Python runtime and Blender (bpy).
+jobs:
+  build-and-package:
+    runs-on: windows-2022
+    env:
+      QT_PATH: ${{ github.workspace }}\thirdparty\qt\5.15.2_wintab\msvc2019_64
+      MSVCVERSION: "Visual Studio 17 2022"
+      BOOST_TOOLSET: "14.3"
+      BOOST_VERSION: "1.87.0"
+      BOOST_ROOT: C:\local\boost_1_87_0
+      OPENCV_VERSION: "4.13.0"
+      OpenCV_DIR: C:\tools\opencv\build
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: false
+
+      - name: Set up Python 3.13
+        id: python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Python tests
+        run: python -m pytest tests/python -q
+
+      - name: Cache OpenCV and Boost
+        id: cache-deps
+        uses: actions/cache@v5
+        with:
+          path: |
+            C:\tools\opencv
+            ${{ env.BOOST_ROOT }}
+          key: ${{ runner.os }}-opencv-boost-${{ env.OPENCV_VERSION }}-boost-${{ env.BOOST_VERSION }}
+          restore-keys: |
+            ${{ runner.os }}-opencv-boost-${{ env.OPENCV_VERSION }}-boost-
+
+      - name: Install OpenCV and Boost if the cache is missing
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          choco install opencv --version=${{ env.OPENCV_VERSION }} -y
+          choco install boost-msvc-${{ env.BOOST_TOOLSET }} --version=${{ env.BOOST_VERSION }} -y
+
+      - name: Install Qt 5.15.2 with WinTab support
+        shell: cmd
+        run: |
+          mkdir thirdparty\qt
+          curl -fsSL -o Qt5.15.2_wintab.zip https://github.com/shun-iwasawa/qt5/releases/download/v5.15.2_wintab/Qt5.15.2_wintab.zip
+          7z x Qt5.15.2_wintab.zip
+          move Qt5.15.2_wintab\5.15.2_wintab thirdparty\qt
+
+      - name: Install prebuilt third-party libraries (replaces Git LFS binaries)
+        shell: cmd
+        run: |
+          curl -fsSL -o thirdparty-libs.zip https://github.com/andeon/opentoonz-thirdparty-libs/releases/download/prebuilt-libs-v1/thirdparty-libs.zip
+          7z x -y thirdparty-libs.zip
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Configure
+        shell: cmd
+        run: |
+          cd thirdparty
+          copy /Y tiff-4.0.3\libtiff\tif_config.vc.h tiff-4.0.3\libtiff\tif_config.h
+          copy /Y tiff-4.0.3\libtiff\tiffconf.vc.h tiff-4.0.3\libtiff\tiffconf.h
+          copy /Y libpng-1.6.21\scripts\pnglibconf.h.prebuilt libpng-1.6.21\pnglibconf.h
+          cd ..\toonz
+          if exist build rmdir /S /Q build
+          mkdir build
+          cd build
+          for /f "delims=" %%i in ('python -m pybind11 --cmakedir') do set PYBIND11_DIR=%%i
+          cmake ..\sources -G "%MSVCVERSION%" -T v142 -Ax64 -DQT_PATH="%QT_PATH%" -DBOOST_ROOT="%BOOST_ROOT%" -DOpenCV_DIR="%OpenCV_DIR%" -DWITH_WINTAB=Y -DWITH_OAA_PYTHON=ON -DPython_EXECUTABLE="${{ steps.python.outputs.python-path }}" -Dpybind11_DIR="%PYBIND11_DIR%"
+
+      - name: Build
+        shell: cmd
+        run: |
+          cd toonz\build
+          msbuild /p:Configuration=RelWithDebInfo /m /verbosity:minimal ALL_BUILD.vcxproj
+
+      - name: Package OAA
+        shell: cmd
+        run: |
+          cd toonz\build
+          mkdir OAA
+          copy /Y RelWithDebInfo\*.* OAA\
+          copy /Y ..\..\thirdparty\glut\3.7.6\lib\glut64.dll OAA
+          copy /Y ..\..\thirdparty\glew\glew-1.9.0\bin\64bit\glew32.dll OAA
+          copy /Y ..\..\thirdparty\libmypaint\dist\64\libiconv-2.dll OAA
+          copy /Y ..\..\thirdparty\libmypaint\dist\64\libintl-8.dll OAA
+          copy /Y ..\..\thirdparty\libmypaint\dist\64\libjson-c-2.dll OAA
+          copy /Y ..\..\thirdparty\libmypaint\dist\64\libmypaint-1-4-0.dll OAA
+          REM Update this file name when upgrading OpenCV.
+          copy /Y "C:\tools\opencv\build\x64\vc16\bin\opencv_world4130.dll" OAA
+          "%QT_PATH%\bin\windeployqt.exe" OAA\OpenToonz.exe --opengl
+          "%QT_PATH%\bin\windeployqt.exe" OAA\oaa-headless.exe
+          del /Q OAA\*.pdb
+          del /Q OAA\vc_redist.x64.exe
+          mkdir OAA\portablestuff
+          xcopy /Y /E /I ..\..\stuff OAA\portablestuff
+
+      - name: Bundle embedded Python, Blender (bpy) and the oaa package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = python -c "import platform; print(platform.python_version())"
+          $pkg = "toonz\build\OAA"
+          Invoke-WebRequest -Uri "https://www.python.org/ftp/python/$ver/python-$ver-embed-amd64.zip" -OutFile python-embed.zip
+          Expand-Archive python-embed.zip -DestinationPath "$pkg\python"
+          # The executables link python313.dll, so it must sit next to them.
+          Copy-Item "$pkg\python\python3*.dll" $pkg
+          # Search paths are set explicitly by OAA (toonz/sources/oaapy/pythonhost.cpp).
+          Remove-Item "$pkg\python\*._pth"
+          python -m pip install --no-compile --target "$pkg\oaa-python\site-packages" -r requirements-oaa.txt
+          Copy-Item -Recurse oaa "$pkg\oaa-python\oaa"
+          Copy-Item LICENSE, NOTICE $pkg
+          Copy-Item -Recurse licenses "$pkg\licenses"
+
+      - name: Headless self-test from the package
+        shell: cmd
+        run: |
+          toonz\build\OAA\oaa-headless.exe --selftest --output-dir selftest-out
+
+      - name: Upload self-test report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: OAA-Windows-selftest-${{ github.sha }}
+          path: selftest-out
+          if-no-files-found: ignore
+
+      - name: Upload package
+        uses: actions/upload-artifact@v6
+        with:
+          name: OAA-Windows-${{ github.sha }}
+          path: toonz\build\OAA

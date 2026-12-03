@@ -1618,6 +1618,10 @@ QMenuBar *StackedMenuBar::createFullMenuBar() {
   addMenuItem(windowsMenu, MI_FullScreenWindow);
   addMenuItem(windowsMenu, MI_SeeThroughWindow);
 
+  // OAA: OAA menu
+  QMenu *oaaMenu = addMenu("OAA", fullMenuBar);
+  addMenuItem(oaaMenu, "MI_OAASelfTest");
+
   // Menu' HELP
   QMenu *helpMenu = addMenu(tr("Help"), fullMenuBar);
   addMenuItem(helpMenu, MI_OpenOnlineManual);

@@ -1794,6 +1794,10 @@ extern const char *applicationName;
 extern const char *applicationVersion;
 //-----------------------------------------------------------------------------
 void MainWindow::checkForUpdates() {
+  // OAA: OAA has its own version numbering, so comparing against the
+  // OpenToonz release feed would always report a bogus "update". OAA has no
+  // release feed yet; skip the check until it does.
+  return;
   // Since there is only a single version of Opentoonz, we can do a simple check
   // against a string
   QString updateUrl("http://opentoonz.github.io/opentoonz-version.txt");
@@ -2870,6 +2874,9 @@ void MainWindow::defineActions() {
                           QT_TR_NOOP("Toggle Main Window's See Through Mode"),
                           "Alt+`", "toggle_seethroughwin_on");
   createMenuHelpAction(MI_About, QT_TR_NOOP("&About OpenToonz..."), "", "info");
+  // OAA: OAA menu commands (toonz/sources/toonz/oaacommands.cpp)
+  createMenuHelpAction("MI_OAASelfTest",
+                       QT_TR_NOOP("OAA Self-Test (Python, Blender, MCP)"), "", "");
   createMenuWindowsAction(MI_StartupPopup, QT_TR_NOOP("&Startup Popup..."),
                           "Alt+S", "opentoonz");
   createMenuWindowsAction(MI_OpenAlignmentPanel,

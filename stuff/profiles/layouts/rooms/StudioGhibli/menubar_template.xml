@@ -223,6 +223,9 @@
     <separator/>
     <command>MI_ResetRoomLayout</command>
   </menu>
+  <menu title="OAA">
+    <command>MI_OAASelfTest</command>
+  </menu>
   <menu title="Help">
     <command>MI_About</command>
   </menu>
