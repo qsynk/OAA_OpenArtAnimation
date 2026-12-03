@@ -8,7 +8,9 @@ The base is **OpenToonz** (BSD-3, C++17/Qt5, upstream `7dc5546`, Dec 1 2026), mo
 
 Agents connect through OAA's own **MCP server** and a **built-in multi-agent orchestrator**. Humans can step in at any stage, and can supply their own story, script, storyboard, animatic or voiceovers. Every action, by AI or human, is retained so a custom model can be trained later. The architecture must scale to **30+ minute** productions with consistent characters and continuity. Development demos stay **≤30 s**.
 
-The repo `qsynk/OAA_OpenArtAnimation` is empty. All work happens on branch `claude/beautiful-darwin-jk6tqq`.
+OAA supports both 2D and 3D: hand-drawn anime, toon-shaded CG, and full 3D, all from one description (§18.5). A 30-minute production must fit in about **400k–1M input tokens and 50–100k output tokens** (§18.6).
+
+All work happens on branch `claude/beautiful-darwin-jk6tqq` of `qsynk/OAA_OpenArtAnimation`.
 
 ### Decisions
 | Topic | Decision |
@@ -126,7 +128,10 @@ UPSTREAM.md, tools/upstream_sync.sh, LICENSE (GPL-3.0-or-later), licenses/, NOTI
 
 ## 6. MCP server and agent tools
 - **Transport and auth**: Python `mcp` SDK, Streamable HTTP on `127.0.0.1:<port>`, bearer token in the project config, and an `oaa-mcp-stdio` shim for stdio-only clients.
+- **Token rules** (§18.6): every tool returns compact JSON by default (about 200 tokens at most); images only on request, at an explicit size; `get_state` returns a digest. A `verbose` flag gives full detail when needed.
 - **Tool groups** (all return structured JSON, plus PNGs where visual):
+  - `production.*`: submit, validate and patch shot scripts (`.oas`, §18.3) a scene at a time; the main way agents work.
+  - `catalog.*`: search presets (archetypes, actions, expressions, sets, light rigs, effects, looks) by name or tag; returns names and one-line descriptions.
   - `project.*`: open, create, save, and `get_state` (JSON summary of xsheet, layers, levels, camera, FX graph).
   - `bible.*`: characters, locations, props, style guide, continuity facts.
   - `story.*`: logline, synopsis, beat sheet, scene list, screenplay; import Fountain/text.
@@ -145,7 +150,7 @@ UPSTREAM.md, tools/upstream_sync.sh, LICENSE (GPL-3.0-or-later), licenses/, NOTI
     - `get_frame`, `contact_sheet`, `flipbook` (GIF/MP4 preview), `onion_view`, `layer_solo`.
     - `timesheet` (xsheet as text), `spacing_chart`, `arcs_overlay`, `compare_versions`.
     - `model_sheet_check`, `layer_audit`.
-  - `data.*`: rate, annotate, export dataset.
+  - `data.*`: rate, annotate, export dataset; `data.budget` (token usage against the production budget).
 - **Resources**: the knowledge base, project bible and current shot state. **Prompts**: the role system prompts.
 
 ## 7. Hand-drawn stroke engine (`oaadraw`, C++ in oaacore, Python API)
@@ -271,14 +276,17 @@ BG_paint         (painted overlays)
 - **Runtime**: Python with the Anthropic SDK. The model is configurable per role (for example Opus for director and critic, Sonnet or Haiku for bulk work). Load the `claude-api` skill at implementation time for current model IDs and features.
 - **Credentials**: the API key comes from the user's settings and is never logged.
 - **Roles**: Showrunner/Director, Writer, Storyboard, Layout/Cinematographer, Character Designer, Key Animator, Inbetweener/Timing, Color Designer, BG/3D Set, Lighting, Compositor, Editor, Composer/Sound, Continuity Supervisor, QA Critic.
+  - **Under the token budget (§18.6), most roles are deterministic engine stages**, not LLM calls: inbetween, color, lighting, compositing, editing, mixing, continuity tracking and automated QC.
+  - LLM calls are used for judgment only: Director (kickoff, bible), Writer (story, then shot scripts a scene at a time), Composer (themes and cues), and Critic (escalated QC failures).
 - **State machine**: bible → script → boards → animatic → layout → key → inbetween → ink & paint → BG → lighting → comp → edit → sound → QC.
   - Each gate is either *auto* (the critic must pass) or *human approval*, set per stage in the UI.
   - The critic loop is render → review (vision on frames, contact sheets and flipbooks, plus structured checks) → revise, with a maximum iteration count before escalating to the human.
 - **Context engineering**:
   - A per-task "context pack": role prompt, relevant knowledge docs, bible excerpts and shot state.
   - Prompt caching on stable prefixes, compaction, persistent memory in the DB, and cost and budget tracking.
+  - Context packs follow the token budget in §18.6: a ~9k cached prefix plus a ~2–3k scoped pack per call, and no growing chat history.
 - **System prompts** (`oaa/agents/prompts/`, versioned, with the version ID logged on every call):
-  - A long master **OAA Production System Prompt**: the studio pipeline, rules (layers, on-model, review discipline) and how to use the tools.
+  - A long master **OAA Production System Prompt**: the studio pipeline, rules (layers, on-model, review discipline) and how to use the tools. Calls carry a short digest of it; the full text is an MCP prompt for clients that want it.
   - One prompt per role.
   - All exposed as MCP prompts.
 - **Knowledge base** (`oaa/knowledge/*.md`, exposed as MCP resources):
@@ -304,6 +312,200 @@ BG_paint         (painted overlays)
 - Add a **content-hash render cache** for previews and passes, so unchanged layers and frames are never re-rendered.
 - Batch command execution (one GUI notification per batch), and parallel headless shot renders.
 
+## 18. Dual 2D/3D production on a fixed token budget
+
+The user's target: a **30-minute** production that looks production-level, made with about **400k–1M tokens of context and 50–100k output tokens** in total, while the data lake keeps everything for training. This section shows how OAA meets that, using what two code-only films got right.
+
+### 18.1 Lessons from two code-only films
+
+Both films were written entirely in code by a Claude model, with no image or video generation models. Token counts were measured with a public BPE tokenizer (o200k) as a proxy for Claude's.
+
+| | keep-warm (3D) | don-film (2D) |
+|---|---|---|
+| Film | 21 s; stylised-photoreal 3D penguin (Blender Cycles, groomed fur) | 106 s, 44 shots; cel/gouache 2.5D, 1080p24 |
+| Code written | ~4.8k lines, ~102k tokens | ~28.9k lines, ~1.38M tokens; shot files alone ~8.5k lines (~190 per shot), ~474k tokens |
+| Tokens per film-second | ~4,900 | ~13,000 overall; ~4,500 for the shot files alone |
+| What made it look good | named-channel keys with monotone-spline interpolation (no overshoot) over a fixed control vocabulary (~55 channels); the character built once as an asset (SDF modelling, groomed fur); a secondary-motion library (`spring`, `pulse`, `drift`, `walk`, `aim_eyes`); QC metrics (penetration, foot slide, jerk, fireflies, flicker); finishing (bloom, vignette, AgX, grain, motion-compensated temporal stabiliser); a time-budgeted, resumable renderer with a per-shot cost model; audio cues taken from frame numbers | a front-view head projected to any yaw, pitch and roll; expressions as named parameter dicts; lighting palettes per context; animation on twos; one `EVENTS` list per shot read by both picture and audio; one-line anime grammar (impact frame, smear, shake, speed and focus lines, zoom blur); a finishing pass (bloom, halation, chromatic aberration, film weave, grain, tone curve, dither); QA with contact sheets and frame strips |
+| What does not scale | about 230 lines of code per film-second; 20 s took 2 h 37 min to render | imperative shot code; manual cache invalidation |
+
+At these rates a 30-minute film would need about **8–9M output tokens**, roughly 100× the budget. The engines were not the problem. The problem was that each film re-wrote its craft (poses, timing, staging, effects) as new code, shot by shot.
+
+### 18.2 The rule: the engine is amortised, productions are declarative
+
+- **The engine library** is written once by OAA's developers, versioned, and tested. It is not counted against any production. It includes:
+  - character archetypes and the rig control vocabulary;
+  - actions, expressions, the motion library and the staging solver;
+  - set builders, light rigs and palettes;
+  - anime grammar effects, finishing looks and QC.
+- **Per production, agents write only decisions**: the bible, a short story outline, and one compact shot script per scene (`.oas`, §18.3). The engine expands these deterministically, with seeds.
+- **Craft knowledge lives in code, not in prompts.** Animation principles, cinematography rules and anime timing are built into the presets as defaults:
+  - principles: anticipation, follow-through, arcs, ease, moving holds;
+  - cinematography: the 180° line, headroom, lead room, eyelines;
+  - timing: twos, holds, blink rules.
+
+  The knowledge base (§15) stays available as MCP resources for the rare cases that need it. The system prompt carries only a short digest.
+- **Escape hatch**: a shot may call custom code. Code used more than once must be registered as a named preset with parameters. It is then a one-time cost, and each later use costs 2–5 tokens. Custom code is capped per production, for example at most 5% of shots, and counts against the budget.
+
+### 18.3 The shot script (`.oas`)
+
+The ≤30 s development demo, as an agent writes it (`doc/oaa/examples/rooftop_demo.oas`):
+
+```
+production "Last Day" look:anime2d fps:24 res:1920x1080 grade:tv.warm line:tv.clean
+
+char kai base:teen.m h:7.2 hair:spiky.short#2b2f3a eyes:#4a6fa5 outfit:gakuran voice:v1
+char rin base:teen.f h:6.9 hair:long.straight#5a3a2a eyes:#7a4a2a outfit:sailor voice:v2
+prop letter base:envelope.small col:#f3ead8
+set roof build:rooftop.school fence:chainlink props:water_tank,bench,door.metal
+music m1 mood:bittersweet key:Dm bpm:84 inst:piano,strings motif:"D4 F4 A4 G4|F4 E4 D4"
+
+scene 1 @roof tod:dusk wind:.3 music:m1
+s1 4s WS eye cam:pan.r.slow | kai: stand.fence look:far ex:pensive | fx:petals.light
+s2 3s MS low.3q | kai: lean.fence ex:sigh "So this is the last day."
+s3 2.5s OS kai>rin | rin: enter.l walk.stop ex:smile.soft | sfx:door.metal@0
+s4 3s CU kai | kai: turn:rin ex:surprised>soft hold:12f
+s5 4s 2S eye | rin: offer:letter "You forgot this." | kai: look:letter
+s6 1.5s ECU kai.eyes | kai: ex:tear.well | grammar:focuslines.soft
+s7 5s WS high cam:crane.out | kai,rin: stand.fence | music:swell@1s | fade:out@4s
+```
+
+**Measured:** the seven shot lines (23 s of film) are about 220 tokens, about **10 tokens per film-second**. The bible lines are about 180 tokens and are written once per production. The budget below adds 30% for tokenizer differences.
+
+**Grammar (summary)**
+
+- One line per shot: `<id> <duration> <size> [<angle>] [<subject>] [cam:<move>] | <who>: <items> | <effects>`.
+  - Shot sizes: `ECU CU MCU MS MLS LS WS EWS OS 2S`.
+  - Angles: `eye low high dutch`, each with `.3q` and `.prof` variants.
+  - Times: `@1s` or `@12f`, relative to the start of the shot.
+- Character items:
+  - actions with parameters (`turn:rin`, `offer:letter`);
+  - `look:<target>`;
+  - expressions: `ex:<name>`; `ex:a>b` blends from a to b across the shot; `ex:a*.6+b*.4` mixes two.
+  - `hold:<time>`;
+  - dialogue in quotes.
+- Dialogue is written **once**, inline. With a user-supplied screenplay, `"@L118"` refers to its line 118, so nothing is retyped. The screenplay and storyboard views are *rendered* from the shot scripts, not written separately.
+- Raw keys are available when needed: `key:head.yaw 0:0 12:-30`. Interpolation is monotone cubic, so there is no overshoot unless a preset adds it on purpose.
+- `look:<anime2d|cgx|film3d>` is set per production and can be overridden per shot (§18.5).
+- The validator gives short, fixable errors, for example `s4: unknown expression 'surpised' (did you mean 'surprised'?)`. A failed line costs a few tokens to fix, not a rewrite.
+
+### 18.4 What the engine expands from one shot line
+
+| Shot-line element | Engine work (zero tokens) |
+|---|---|
+| `kai: turn:rin` | The eyeline solver splits the turn between head and eyes, with the eyes leading by 2–4 frames. Adds anticipation, overlap on hair and clothes (springs), a settle, and a blink on the turn. |
+| `"So this is the last day."` | Voice comes from the TTS provider or the user's voiceover. Rhubarb drives the mouth shapes. Breathing and head accents follow stressed syllables. If the line does not fit the shot, it is flagged. |
+| No action given | A moving hold: breath (`pulse`), `drift`, seeded stochastic blinks and eye saccades. A hold never goes dead. |
+| `rin: enter.l walk.stop` | A parametric walk cycle with planted feet (no foot slide), and a stop with a settle. |
+| `MS low.3q`, `OS kai>rin` | The layout solver places the camera and picks the lens. It applies rule-of-thirds framing, headroom and lead room. It takes the 180° line from the scene's first wide shot and frames over-the-shoulder shots. |
+| `@roof tod:dusk` | A light-rig preset drives the BG passes; the character shadow, highlight and rim layers; cast shadows; the dusk palette set (don-film's lighting palettes); and the grade. |
+| `fx:` `grammar:` `sfx:` `music:` | Layered presets on the right layers (§9): `FX_mid` and `FX_screen` for picture effects, sound columns for audio. |
+| Timing | Each shot compiles to one **event timeline**: dialogue, action beats, SFX and music hits. Picture and sound both read it (don-film's `EVENTS`), so footsteps, door slams and camera shakes stay in sync without being written. |
+| Exposure | Twos by default. Ones automatically for fast moves and camera moves. Threes for slow holds. |
+
+### 18.5 Dual 2D/3D: one description, three looks
+
+| `look` | Characters | Environments | Use |
+|---|---|---|---|
+| `anime2d` (default) | The 3D proxy is posed. Its lines are extracted and redrawn by the stroke engine together with the 2D templates. Cel shadow, highlight and rim layers (§7–§11). | Blender sets rendered to passes, made painterly or toon in OAA's compositor | The TV and film anime look |
+| `cgx` | The same rig rendered in 3D with toon shading. Line Art goes through the same stroke engine, so lines match the 2D shots. | Same as `anime2d` | Crowds, vehicles, mecha, complex camera moves (the studio CG-cut style) |
+| `film3d` | A hero mesh: SDF-modelled (smooth unions, then remesh and subdivision), with a hair and fur groom and stylised PBR materials | PBR sets with volumetrics, depth of field and AgX | Full 3D films in the keep-warm style |
+
+- All three looks share the CharacterSpec, the control vocabulary, actions, expressions, cameras, light rigs and the shot script. Switching a shot's look costs about 2 tokens. A production can mix looks, for example 2D acting with `cgx` crowd shots.
+- One CharacterSpec parameter set produces three levels of detail:
+  - the proxy, for `anime2d` lines and lighting;
+  - a toon mesh, for `cgx`;
+  - a hero mesh, for `film3d`.
+
+  Model sheets and turnarounds are rendered from it once.
+- **The control vocabulary** has about 60 standard humanoid channels:
+  - root, spine and neck;
+  - head yaw, pitch and roll;
+  - eye aim, lids and brows;
+  - mouth viseme, smile, open, and the jaw;
+  - IK targets for arms and legs, and named hand poses.
+
+  Each archetype adds its own extras (tail, ears, wings, hair springs). Actions and expressions are presets over these channels, so they work in every look.
+- **Finishing per look**:
+  - `anime2d` and `cgx` get 撮影 (*satsuei*) compositing: diffusion, bloom, para, halation, chromatic aberration, grain, weave and the tone curve.
+  - `film3d` gets AgX, bloom, vignette, grain, and a motion-compensated temporal stabiliser for render noise.
+
+### 18.6 Token budget for a 30-minute production
+
+The targets are **≤ 100k output tokens** (nominal about 70k) and **≤ 1M total input tokens** (nominal about 800k). The following design choices make that possible:
+
+1. **Few, large LLM calls.** An agent writes a whole scene per call (8–15 shots), not one shot per call. Most §15 roles become deterministic engine stages: inbetween, color, lighting, comp, edit and mix. LLM judgment is used only for kickoff, the bible, the story, shot scripts, music cues, and escalated problems.
+2. **A small cached prefix** (~9k tokens), identical on every call: the system-prompt digest, the `.oas` reference, the preset catalog index (names only), and 4–6 orchestrator tools. Prompt caching keeps it cheap.
+3. **Scoped context packs** (~2–3k tokens) instead of chat history:
+   - a bible digest (one line per entity);
+   - the synopsis;
+   - this scene's outline and its neighbours;
+   - the previous scene's last shot;
+   - the **continuity state computed by the engine** (who holds what, outfits, injuries, time). Consistency across 30 minutes comes from the bible and this state, not from a long context window. No single call needs more than ~20k tokens.
+4. **Dialogue is written once**, inline in the shot script (§18.3).
+5. **Zero-token QC first** (§18.7). Only failures reach an agent, as a ~100-token text report. A contact-sheet image is sent only when text is not enough, and these are capped per production.
+6. **Revisions are patches.** The agent sends only the changed shot lines, never a rewrite.
+7. **Tool results are terse.** Every MCP tool returns compact JSON by default: IDs, hashes and counts, at most ~200 tokens. Images are returned only on request, at an explicit small size, and `get_state` returns a digest. External MCP clients such as Claude Code get the same efficiency.
+8. **Thinking counts as output.** The orchestrator sets thinking effort per call. It is low for scene writing, because the presets carry the craft, and higher only for story structure and hard reviews.
+
+Nominal budget, assuming 30 min ≈ 40 scenes ≈ 400 shots:
+
+| Stage | LLM calls | Input, including the cached prefix | Output |
+|---|---|---|---|
+| Kickoff (audio choice first, §14) and bible | 3 | 35k | 5k |
+| Story: logline, synopsis, beat sheet, scene list | 3 | 35k | 6k |
+| Shot scripts, one call per scene, with dialogue | 40 | 440k (11k each) | 35k (~20 per film-second) |
+| Music themes and cue sheet | 2 | 25k | 3k |
+| QC fixes from text reports, batched per scene | ~15 | 150k | 4k |
+| Vision spot checks, one contact sheet each | ≤ 8 | 100k | 2k |
+| Thinking reserve | | | 15k |
+| **Total** | **~70** | **~785k** | **~70k** |
+
+- That is about **40 output tokens per film-second all-in**, against about 4,500–4,900 for the two reference films.
+- **Lean mode** (a user-supplied script and boards, fewer spot checks) is about 400k input and 45k output.
+- Most input is cache reads of the shared prefix.
+
+### 18.7 Zero-token quality control (runs on every shot)
+
+The checks combine both reference films' metrics with anime-specific ones:
+
+- **Motion**: foot slide; penetration of the proxy against the set and against other characters; jerk spikes on control channels; pops across cuts.
+- **Image**: flicker in static regions, fireflies (3D), line-boil amplitude outside bounds, banding.
+- **Model**: on-model checks (landmark ratios against the model sheet), a palette-usage audit, and the layer audit (§9).
+- **Staging**: subjects inside the safe area, headroom, the 180° line and screen direction, and eyeline match across cuts.
+- **Continuity**: props, outfits and injuries against the engine's continuity state.
+- **Timing and audio**: dialogue fits the shot, lip-sync offset, loudness (LUFS) and clipping.
+
+Each shot gets a score and a compact text report. The Review panel shows the same data to humans, with contact sheets and frame strips (don-film's QA tools) generated on demand.
+
+### 18.8 Rendering at scale
+
+- **Content-hash caching.** A shot's key is a hash of:
+  - its shot line;
+  - the versions of the bible entries and presets it references;
+  - the engine version and the seed.
+
+  Each layer is cached separately. For example, BG passes are reused by every shot with the same set, time of day and camera. Editing one shot line re-renders only that shot's changed layers, which replaces don-film's manual cache invalidation.
+- **Reuse.** Drawings on twos and holds are rendered once. 30 minutes at 24 fps is about 43k frames, but there are far fewer unique drawings.
+- **Quality tiers.** `preview` is half resolution, flat lighting, EEVEE or no 3D BG, and no finishing, for review. `final` is for delivery.
+- **A time-budgeted, resumable scheduler** with a per-shot cost model (from keep-warm). It estimates each shot's cost, picks samples and tier to meet a wall-clock budget, renders in parallel headless processes, and resumes after an interruption.
+
+### 18.9 Training data from the compact pipeline
+
+For every shot, the data lake (§5) keeps:
+
+- the shot line and every revision, with who made it and why;
+- the compiled control curves and drawings (as blobs);
+- QC metrics and render hashes;
+- human edits, linked back to the shot line that produced the frame;
+- the token ledger.
+
+This yields aligned pairs: (story context → shot script), (shot script → engine output), and (engine output → human correction). Shot scripts are short and structured, so they are an efficient target for a custom model. A model trained on this data only has to learn to write shot scripts; the engine does the rest.
+
+**Token ledger.**
+- The `llm_usage` table records, for each call: role, stage, scene, model, input, cached input, output and thinking tokens, and latency.
+- Each production has a `budget` with caps per stage. The orchestrator warns at 80%, never overruns silently, and asks the human before exceeding a cap.
+- MCP exposes `data.budget`. Tool results can report their own size, so external clients can track usage too.
+
 ---
 
 ## Roadmap (each phase ends with a demo and tests)
@@ -311,15 +513,15 @@ BG_paint         (painted overlays)
 | Phase | Deliverables | Exit criteria |
 |---|---|---|
 | **0 Foundation & spikes** | Import, license, branding; Linux build plus CI; Windows CI artifact. Spikes: embedded Python + `import bpy` in the OAA process, a Cycles render in-process, Qt GL coexistence, headless init, a Claude Code connection to a stub MCP server. | OAA builds on Linux and Windows CI; a Python console in OAA imports bpy and renders a cube; Claude Code lists OAA tools. |
-| **1 Core API + data lake** | `oaacore` commands (scene, xsheet, levels, strokes, palettes, keyframes, FX, camera, render) with AI undo blocks; pybind11 `_oaacore`; headless mode; event store, blobs, undo hook, stroke-input logging. | A scripted session builds a scene; a human undoes an AI edit; every action appears in `events.sqlite`; replay re-renders identical hashes. |
-| **2 MCP + review tools** | Full MCP surface for the implemented tools; `review.*` (frames, contact sheets, flipbook, timesheet, spacing, layer audit). | Claude Code creates a shot, then inspects its frames one by one via MCP. |
-| **3 Stroke engine + 2D templates** | `oaadraw` (weights, taper, wobble, boil, autoclose, fill); template DSL; style presets; pose-space inbetween. | Golden-image tests; a template face turns and blinks with hand-drawn line quality. |
-| **4 Blender environments + compositing** | `oaa.blender` set builders, materials, lights, camera sync, pass rendering; `oaafx` toonShade, passEdges, painterly, diffusion and others; look presets. | A procedural street renders to passes and composites into a hand-painted-looking BG. |
-| **5 Characters + lighting + layers** | CharacterSpec, proxy generator, Line Art extraction, template anchoring, shadow, highlight, rim and cast layers, strict layer schema. | One character walks and talks over the BG on 2s, with clean separate layers and a passing layer audit. |
+| **1 Core API + data lake** | `oaacore` commands (scene, xsheet, levels, strokes, palettes, keyframes, FX, camera, render) with AI undo blocks; pybind11 `_oaacore`; headless mode; event store, blobs, undo hook, stroke-input logging; token ledger tables. | A scripted session builds a scene; a human undoes an AI edit; every action appears in `events.sqlite`; replay re-renders identical hashes. |
+| **2 MCP + review tools + shot script** | Full MCP surface for the implemented tools, with the terse-result rules; `review.*` (frames, contact sheets, flipbook, timesheet, spacing, layer audit); `.oas` parser, validator and compiler skeleton (timing, camera, event timeline, layer schema); `catalog.*`. | Claude Code creates a shot, then inspects its frames one by one via MCP. |
+| **3 Stroke engine + 2D templates** | `oaadraw` (weights, taper, wobble, boil, autoclose, fill); template DSL; style presets; pose-space inbetween; anime grammar effects (impact, smear, speed and focus lines). | Golden-image tests; a template face turns and blinks with hand-drawn line quality. |
+| **4 Blender environments + compositing** | `oaa.blender` set builders, materials, light-rig and time-of-day presets, camera sync, pass rendering; `oaafx` toonShade, passEdges, painterly, diffusion and others; finishing looks; content-hash layer cache. | A procedural street renders to passes and composites into a hand-painted-looking BG. |
+| **5 Characters + lighting + layers** | CharacterSpec and archetypes with the ~60-channel control vocabulary; proxy generator (SDF); Line Art extraction; template anchoring; actions, expressions and the motion library (spring, pulse, drift, walk, aim, blink); layout solver; shadow, highlight, rim and cast layers; strict layer schema; the `cgx` look; zero-token QC metrics. | One character walks and talks over the BG on 2s, with clean separate layers and a passing layer audit. |
 | **6 Story → edit + audio** | Story chain, code-drawn boards, animatic, shots, editing; music DSL, SFX, VoiceProvider, Rhubarb lip sync. | A user-supplied or AI-written script becomes an animatic with sound. |
-| **7 Orchestrator + knowledge** | Roles, state machine, gates, critic loop, context packs, bible memory, budgets; master and role system prompts; knowledge base. | A single prompt autonomously produces a ≤30 s multi-shot short. |
-| **8 GUI, packaging, demo** | Panels, Windows installer, docs, dataset export. | **Demo**: a ≤30 s video with story, storyboard, animatic, several shots, a hand-drawn character over a toon BG, compositing, editing and sound, plus a complete dataset export. |
-| **9 Long-form hardening** | Multi-episode bible, continuity tooling, parallel rendering, storage scale tests. | A 30+ min production runs end to end (your later test). |
+| **7 Orchestrator + knowledge** | Roles, state machine, gates, critic loop, context packs, bible memory, token budgets (§18.6); master and role system prompts; knowledge base. | A single prompt autonomously produces a ≤30 s multi-shot short. |
+| **8 GUI, packaging, demo** | Panels, Windows installer, docs, dataset export; the `film3d` look (hero mesh, groom, PBR look-dev, temporal stabiliser); time-budgeted render scheduler. | **Demo**: a ≤30 s video with story, storyboard, animatic, several shots, a hand-drawn character over a toon BG, compositing, editing and sound, plus a complete dataset export and a token report. The same shot script also renders as `film3d`. |
+| **9 Long-form hardening** | Multi-episode bible, continuity tooling, parallel rendering, storage scale tests. | A 30+ min production runs end to end within ≤ 1M input and ≤ 100k output tokens (your later test). |
 
 ## Working agreement (development process)
 - **Subagents**: exploration and analysis use Haiku. Code is written by me (the main session) or a Sonnet subagent.
@@ -339,14 +541,17 @@ BG_paint         (painted overlays)
   - replay reproduces the hashes.
 - **Windows**: CI builds and packages, and a headless smoke render of a 2 s shot runs on the Windows runner. You test the GUI, EEVEE and the installer manually on your machine.
 - **Demo acceptance**: the Phase 8 criteria, a layer-audit pass, and a dataset export that validates against its schema.
+- **Token budget**: a CI test parses the example shot scripts and checks tokens per film-second; the demo's ledger must stay within its share of the §18.6 budget.
 
 ## Risks and mitigations
 - **In-process bpy**: one state per process, threading and GL-context conflicts, about 400 MB, locked to Python 3.13.
-  - The Phase 0 spike validates it first.
+  - The Phase 0 spike validated it on Linux, in both `oaa-headless` and the GUI. One clash was found and fixed: bpy's newer oneTBB versus the system copy loaded by OpenCV (see `doc/oaa/BUILD.md`).
   - Fallback if it is unstable: the same `oaa.blender` API runs in a child worker process with no API change. GPL applies either way.
 - **EEVEE headless is limited.** The NPR look lives in our compositor, and CI uses Cycles CPU.
 - **Drawing quality from LLMs.** Agents choose poses, timing and parameters; procedural systems produce the geometry, so agents never hand-place raw strokes for characters.
 - **Scale.** A 30 min production is about 43k frames at 24 fps. Mitigations: holds and 2s/3s reuse, content-addressed dedupe, render cache, parallel processes.
+- **Output quality depends on the preset library.** Agents choose; the library performs. Mitigations: presets are designed with the animation principles built in, golden-image tests, human review of new presets, and the custom-code escape hatch (§18.2) for what the library lacks.
+- **Token overrun.** Mitigations: the ledger and per-stage caps (§18.9), terse tools, patches instead of rewrites, and a human prompt before any cap is exceeded.
 - **Windows cannot be built in the cloud container.** Rely on GitHub Actions plus your manual testing.
 - **Upstream drift.** Patch-based sync recorded in `UPSTREAM.md`.
 - **Licensing.** GPL-3.0-or-later for the whole app, a third-party audit, soundfont and TTS licenses, and AI provider terms for training data.

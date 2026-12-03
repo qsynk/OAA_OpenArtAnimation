@@ -1,0 +1,20 @@
+# OAA shot script (.oas) — the ≤30 s development demo, as an agent would write it.
+# Everything not stated here comes from presets: acting, staging, lighting,
+# palettes, lip sync, blinks, breathing, secondary motion, SFX, the finishing look.
+
+production "Last Day" look:anime2d fps:24 res:1920x1080 grade:tv.warm line:tv.clean
+
+char kai base:teen.m h:7.2 hair:spiky.short#2b2f3a eyes:#4a6fa5 outfit:gakuran voice:v1
+char rin base:teen.f h:6.9 hair:long.straight#5a3a2a eyes:#7a4a2a outfit:sailor voice:v2
+prop letter base:envelope.small col:#f3ead8
+set roof build:rooftop.school fence:chainlink props:water_tank,bench,door.metal
+music m1 mood:bittersweet key:Dm bpm:84 inst:piano,strings motif:"D4 F4 A4 G4|F4 E4 D4"
+
+scene 1 @roof tod:dusk wind:.3 music:m1
+s1 4s WS eye cam:pan.r.slow | kai: stand.fence look:far ex:pensive | fx:petals.light
+s2 3s MS low.3q | kai: lean.fence ex:sigh "So this is the last day."
+s3 2.5s OS kai>rin | rin: enter.l walk.stop ex:smile.soft | sfx:door.metal@0
+s4 3s CU kai | kai: turn:rin ex:surprised>soft hold:12f
+s5 4s 2S eye | rin: offer:letter "You forgot this." | kai: look:letter
+s6 1.5s ECU kai.eyes | kai: ex:tear.well | grammar:focuslines.soft
+s7 5s WS high cam:crane.out | kai,rin: stand.fence | music:swell@1s | fade:out@4s

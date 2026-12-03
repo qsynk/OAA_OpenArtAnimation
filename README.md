@@ -20,26 +20,33 @@ OAA is a fork of [OpenToonz](https://github.com/opentoonz/opentoonz), extended w
   highlight, rim, BG passes, effects).
 - **Total data retention**: every AI action and human edit is logged with
   before/after state, so a custom model can be trained later.
+- **Three looks from one script**: `anime2d` (hand-drawn characters over
+  painted 3D sets), `cgx` (toon-shaded 3D characters with matching lines) and
+  `film3d` (full 3D), all driven by the same characters, actions and shots.
+- **A token budget built in**: agents write compact shot scripts (`.oas`,
+  about 10 tokens per second of film) and a reusable engine does the craft.
+  A 30-minute production is designed to fit in about 1M input and 100k output
+  tokens. See [section 18 of the design](doc/oaa/DESIGN.md).
 
 Humans can step in at any stage, or supply their own story, script, storyboard,
 animatic or voiceovers.
 
 ## Status
 
-Phase 0 (foundation). See [doc/oaa/DESIGN.md](doc/oaa/DESIGN.md) for the full
-design and roadmap.
+Phase 0 (foundation) is complete on Linux; Windows is built by CI. See
+[doc/oaa/DESIGN.md](doc/oaa/DESIGN.md) for the full design and roadmap.
 
 | Phase | Topic | State |
 |---|---|---|
-| 0 | Fork, license, builds, embedded Python + Blender spike, MCP stub | in progress |
+| 0 | Fork, license, builds, embedded Python + Blender spike, MCP stub | done |
 | 1 | Core command API + data lake | planned |
-| 2 | MCP tools + review tools | planned |
+| 2 | MCP tools, review tools, shot script (`.oas`) | planned |
 | 3 | Hand-drawn stroke engine + 2D templates | planned |
 | 4 | Blender environments + compositing FX | planned |
-| 5 | Characters, lighting, layer schema | planned |
+| 5 | Characters, motion library, lighting, layer schema, `cgx` look | planned |
 | 6 | Story → storyboard → animatic → edit, audio | planned |
 | 7 | Orchestrator, system prompts, knowledge base | planned |
-| 8 | GUI panels, Windows installer, ≤30 s demo | planned |
+| 8 | GUI panels, Windows installer, `film3d` look, ≤30 s demo | planned |
 | 9 | Long-form (30+ min) hardening | planned |
 
 ## Repository layout
